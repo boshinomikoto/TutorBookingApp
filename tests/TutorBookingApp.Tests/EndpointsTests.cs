@@ -2,20 +2,22 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TutorBookingApp.Api.Contracts;
+using TutorBookingApp.Api.Data;
 using TutorBookingApp.Api.Models;
 using Xunit;
 
 namespace TutorBookingApp.Tests
 {
-    // Кожен тест піднімає окремий примірник сервера (WebApplicationFactory),
-    // тому робочі дані (лише в пам'яті, як і в самому сервері) не переходять
-    // з одного тесту в інший.
+    // Кожен тест піднімає свій сервер (WebApplicationFactory), тому дані між тестами не змішуються.
 
-   //це просто готовий набір налаштувань JSON для тестів, який повторює те, як сервер серіалізує дані
-   //(camelCase + enum як текст),
-   //щоб тести могли правильно прочитати відповідь сервера.
+    // Налаштування JSON для тестів — ті самі, що й на сервері (camelCase, enum текстом), щоб відповідь читалась правильно.
     internal static class TestJson
     {
         public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -24,13 +26,37 @@ namespace TutorBookingApp.Tests
         };
     }
 
-    /// <summary>UC-01 (Максим) — реєстрація учня. FR-01, AC-01.</summary>
+    // Замість файлової SQLite з Program.cs підставляємо SQLite "у пам'яті". З'єднання живе,
+    // поки живе factory — закриється вона, зникне і база. Ізоляція тестів та сама, що й у ЛР №4.
+    internal sealed class TutorBookingApiFactory : WebApplicationFactory<Program>
+    {
+        private readonly SqliteConnection _connection = new("DataSource=:memory:");
+
+        public TutorBookingApiFactory() => _connection.Open();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<TutorBookingDbContext>>();
+                services.AddDbContext<TutorBookingDbContext>(options => options.UseSqlite(_connection));
+            });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            _connection.Dispose();
+        }
+    }
+
+    // UC-01 (Максим): реєстрація учня. FR-01, AC-01.
     public class RegisterStudentTests
     {
         [Fact]
         public async Task ReturnsCreated_WhenFullNameProvided()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
 
             var response = await client.PostAsJsonAsync("/api/students",
@@ -45,7 +71,7 @@ namespace TutorBookingApp.Tests
         [Fact]
         public async Task ReturnsBadRequest_WhenFullNameMissing()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
 
             var response = await client.PostAsJsonAsync("/api/students",
@@ -57,13 +83,13 @@ namespace TutorBookingApp.Tests
         }
     }
 
-    /// <summary>UC-03 (Вадим) — створення запису і перевірка перетину часу. FR-03, FR-04, AC-03, AC-04.</summary>
+    // UC-03 (Вадим): створення запису і перевірка перетину часу. FR-03, FR-04, AC-03, AC-04.
     public class CreateConsultationTests
     {
         [Fact]
         public async Task ReturnsCreated_WithScheduledStatus_WhenNoOverlap()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
             var studentId = await RegisterStudentAsync(client, "Олена Коваль");
 
@@ -78,14 +104,14 @@ namespace TutorBookingApp.Tests
         [Fact]
         public async Task ReturnsConflict_WhenTimeOverlapsAnotherScheduledRecord()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
             var studentId = await RegisterStudentAsync(client, "Олена Коваль");
 
             await client.PostAsJsonAsync("/api/consultations",
                 new CreateConsultationRequest(studentId, new DateTime(2026, 11, 12, 9, 0, 0), 60, null, null));
 
-            // Перетинається з попереднім записом (10:00 у межах 09:00-10:00).
+            // Перетинається з попереднім записом: 10:00 потрапляє в проміжок 09:00-10:00.
             var response = await client.PostAsJsonAsync("/api/consultations",
                 new CreateConsultationRequest(studentId, new DateTime(2026, 11, 12, 9, 30, 0), 30, null, null));
 
@@ -93,7 +119,7 @@ namespace TutorBookingApp.Tests
             var error = await response.Content.ReadFromJsonAsync<ApiError>();
             Assert.Equal("schedule_conflict", error!.Code);
 
-            // Стан даних до/після відмови: другий запис не зберігся.
+            // Другий запис не зберігся — стан бази не змінився.
             var all = await client.GetFromJsonAsync<ConsultationDto[]>("/api/consultations", TestJson.Options);
             Assert.Single(all!);
         }
@@ -106,13 +132,13 @@ namespace TutorBookingApp.Tests
         }
     }
 
-    /// <summary>UC-05 (Олександр) — позначення заняття проведеним. FR-06, AC-06.</summary>
+    // UC-05 (Олександр): позначення заняття проведеним. FR-06, AC-06.
     public class CompleteConsultationTests
     {
         [Fact]
         public async Task ReturnsOk_AndSetsCompleted_WhenTopicProvided()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
             var consultationId = await CreateScheduledConsultationAsync(client);
 
@@ -129,7 +155,7 @@ namespace TutorBookingApp.Tests
         [Fact]
         public async Task ReturnsBadRequest_WhenTopicMissing()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
             var consultationId = await CreateScheduledConsultationAsync(client);
 
@@ -141,21 +167,24 @@ namespace TutorBookingApp.Tests
             var error = await response.Content.ReadFromJsonAsync<ApiError>();
             Assert.Equal("topic_required", error!.Code);
 
-            // Стан не змінився — запис лишився Scheduled.
+            // Запис лишився Scheduled — нічого не зламалось.
             var all = await client.GetFromJsonAsync<ConsultationDto[]>("/api/consultations", TestJson.Options);
-            Assert.Equal(ConsultationStatus.Scheduled, all![0].Status);
+            Assert.Equal(ConsultationStatus.Scheduled, all!.Single().Status);
         }
 
         [Fact]
         public async Task ReturnsBadRequest_WhenAlreadyCompleted()
         {
-            using var factory = new WebApplicationFactory<Program>();
+            using var factory = new TutorBookingApiFactory();
             using var client = factory.CreateClient();
             var consultationId = await CreateScheduledConsultationAsync(client);
-            await client.PostAsJsonAsync($"/api/consultations/{consultationId}/complete",
+
+            await client.PostAsJsonAsync(
+                $"/api/consultations/{consultationId}/complete",
                 new CompleteConsultationRequest("Перша тема"));
 
-            var response = await client.PostAsJsonAsync($"/api/consultations/{consultationId}/complete",
+            var response = await client.PostAsJsonAsync(
+                $"/api/consultations/{consultationId}/complete",
                 new CompleteConsultationRequest("Друга тема"));
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -163,16 +192,112 @@ namespace TutorBookingApp.Tests
             Assert.Equal("already_completed", error!.Code);
         }
 
-        private static async Task<int> CreateScheduledConsultationAsync(HttpClient client)
+        [Fact]
+        public async Task ReturnsNotFound_WhenConsultationDoesNotExist()
         {
-            var studentResponse = await client.PostAsJsonAsync("/api/students",
-                new RegisterStudentRequest("Тестовий учень", null, null));
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync(
+                "/api/consultations/999/complete",
+                new CompleteConsultationRequest("Тема"));
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            Assert.Equal("consultation_not_found", error!.Code);
+        }
+
+        internal static async Task<int> CreateScheduledConsultationAsync(HttpClient client)
+        {
+            var studentResponse = await client.PostAsJsonAsync(
+                "/api/students", new RegisterStudentRequest("Тестовий учень", null, null));
             var student = await studentResponse.Content.ReadFromJsonAsync<StudentDto>();
 
             var consultationResponse = await client.PostAsJsonAsync("/api/consultations",
                 new CreateConsultationRequest(student!.Id, new DateTime(2026, 11, 12, 9, 0, 0), 45, null, null));
             var consultation = await consultationResponse.Content.ReadFromJsonAsync<ConsultationDto>(TestJson.Options);
             return consultation!.Id;
+        }
+    }
+
+    // UC-04 (новий цього спринту): скасування запису. FR-05, AC-05.
+    public class CancelConsultationTests
+    {
+        [Fact]
+        public async Task ReturnsOk_AndSetsCancelled_WhenScheduled()
+        {
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+            var consultationId = await CompleteConsultationTests.CreateScheduledConsultationAsync(client);
+
+            var response = await client.PostAsync($"/api/consultations/{consultationId}/cancel", null);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var consultation = await response.Content.ReadFromJsonAsync<ConsultationDto>(TestJson.Options);
+            Assert.Equal(ConsultationStatus.Cancelled, consultation!.Status);
+        }
+
+        [Fact]
+        public async Task FreesUpTheTimeSlot_ForANewOverlappingRecord()
+        {
+            // AC-05: скасований запис уже не заважає перевірці перетину (FR-04).
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+            var consultationId = await CompleteConsultationTests.CreateScheduledConsultationAsync(client);
+
+            var cancelResponse = await client.PostAsync($"/api/consultations/{consultationId}/cancel", null);
+            Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+
+            var students = await client.GetFromJsonAsync<StudentDto[]>("/api/students", TestJson.Options);
+            var sameSlotResponse = await client.PostAsJsonAsync("/api/consultations",
+                new CreateConsultationRequest(students!.Single().Id, new DateTime(2026, 11, 12, 9, 0, 0), 45, null, null));
+
+            Assert.Equal(HttpStatusCode.Created, sameSlotResponse.StatusCode);
+        }
+
+        [Fact]
+        public async Task ReturnsBadRequest_WhenAlreadyCancelled()
+        {
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+            var consultationId = await CompleteConsultationTests.CreateScheduledConsultationAsync(client);
+
+            await client.PostAsync($"/api/consultations/{consultationId}/cancel", null);
+            var response = await client.PostAsync($"/api/consultations/{consultationId}/cancel", null);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            Assert.Equal("cannot_cancel", error!.Code);
+        }
+
+        [Fact]
+        public async Task ReturnsBadRequest_WhenAlreadyCompleted()
+        {
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+            var consultationId = await CompleteConsultationTests.CreateScheduledConsultationAsync(client);
+
+            await client.PostAsJsonAsync(
+                $"/api/consultations/{consultationId}/complete",
+                new CompleteConsultationRequest("Тема"));
+            var response = await client.PostAsync($"/api/consultations/{consultationId}/cancel", null);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            Assert.Equal("cannot_cancel", error!.Code);
+        }
+
+        [Fact]
+        public async Task ReturnsNotFound_WhenConsultationDoesNotExist()
+        {
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+
+            var response = await client.PostAsync("/api/consultations/999/cancel", null);
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            Assert.Equal("consultation_not_found", error!.Code);
         }
     }
 }

@@ -1,6 +1,9 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using TutorBookingApp.Api.Contracts;
+using TutorBookingApp.Api.Data;
 using TutorBookingApp.Api.Models;
+using TutorBookingApp.Api.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -9,108 +12,117 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
+// Дані тепер у SQLite через EF Core, а не просто в пам'яті процесу — переживають перезапуск сервера.
+builder.Services.AddDbContext<TutorBookingDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=tutorbooking.db"));
+builder.Services.AddScoped<IStudentRepository, EfStudentRepository>();
+builder.Services.AddScoped<IConsultationRepository, EfConsultationRepository>();
+
 var app = builder.Build();
 
-// Робочі дані зберігаються лише в пам'яті серверного процесу (п.4.4.2 ЛР №4):
-// після перезапуску сервера всі записи втрачаються.
-var gate = new object();
-var nextStudentId = 1;
-var nextConsultationId = 1;
-var students = new List<Student>();
-var consultations = new List<Consultation>();
+// Накатує міграції при старті, щоб база завжди була актуальна без ручних команд.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<TutorBookingDbContext>();
+    db.Database.Migrate();
+}
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// Спільне читання: клієнту потрібен список учнів і записів,
-// щоб запропонувати їх при створенні/завершенні запису.
-app.MapGet("/api/students", () =>
-{
-    lock (gate) return Results.Ok(students.Select(ToStudentDto).ToArray());
-});
+// Клієнту потрібні списки учнів і записів — показати їх при створенні чи завершенні запису.
+app.MapGet("/api/students", async (IStudentRepository repo) =>
+    Results.Ok((await repo.GetAllAsync()).Select(ToStudentDto)));
 
-app.MapGet("/api/consultations", () =>
-{
-    lock (gate) return Results.Ok(consultations.Select(ToConsultationDto).ToArray());
-});
+app.MapGet("/api/consultations", async (IConsultationRepository repo) =>
+    Results.Ok((await repo.GetAllAsync()).Select(ToConsultationDto)));
 
-// UC-01 (Максим) — зареєструвати учня. FR-01, AC-01.
-app.MapPost("/api/students", (RegisterStudentRequest request) =>
+// UC-01 (Максим): зареєструвати учня. FR-01, AC-01.
+app.MapPost("/api/students", async (RegisterStudentRequest request, IStudentRepository repo) =>
 {
     if (string.IsNullOrWhiteSpace(request.FullName))
         return Results.BadRequest(new ApiError("full_name_required", "Вкажіть ім'я учня."));
 
-    lock (gate)
+    var student = new Student
     {
-        var student = new Student
-        {
-            Id = nextStudentId++,
-            FullName = request.FullName.Trim(),
-            Phone = request.Phone,
-            Notes = request.Notes,
-        };
-        students.Add(student);
-        return Results.Created($"/api/students/{student.Id}", ToStudentDto(student));
-    }
+        FullName = request.FullName.Trim(),
+        Phone = request.Phone,
+        Notes = request.Notes,
+    };
+    await repo.AddAsync(student);
+    return Results.Created($"/api/students/{student.Id}", ToStudentDto(student));
 });
 
-// UC-03 (Вадим) — створити запис на консультацію. FR-03, FR-04, AC-03, AC-04.
-app.MapPost("/api/consultations", (CreateConsultationRequest request) =>
+// UC-03 (Вадим): створити запис на консультацію. FR-03, FR-04, AC-03, AC-04.
+app.MapPost("/api/consultations", async (
+    CreateConsultationRequest request, IStudentRepository students, IConsultationRepository consultations) =>
 {
     if (request.DurationMinutes <= 0)
         return Results.BadRequest(new ApiError("invalid_duration", "Тривалість має бути більшою за нуль."));
 
-    lock (gate)
+    if (await students.GetByIdAsync(request.StudentId) is null)
+        return Results.BadRequest(new ApiError("student_not_found", "Учня не знайдено."));
+
+    // межі нового інтервалу
+    var newStart = request.StartDateTime;
+    var newEnd = request.StartDateTime.AddMinutes(request.DurationMinutes);
+
+    // FR-04: перетин перевіряємо тільки серед Scheduled — скасований запис звільняє час.
+    var existing = await consultations.GetAllAsync();
+    var overlaps = existing.Any(c =>
+        c.Status == ConsultationStatus.Scheduled &&
+        newStart < c.StartDateTime.AddMinutes(c.DurationMinutes) &&
+        c.StartDateTime < newEnd);
+
+    if (overlaps)
+        return Results.Conflict(new ApiError("schedule_conflict", "Час перетинається з іншим активним записом."));
+
+    var consultation = new Consultation
     {
-        if (!students.Any(s => s.Id == request.StudentId))
-            return Results.BadRequest(new ApiError("student_not_found", "Учня не знайдено."));
+        StudentId = request.StudentId,
+        StartDateTime = request.StartDateTime,
+        DurationMinutes = request.DurationMinutes,
+        Status = ConsultationStatus.Scheduled,
+        Topic = request.Topic,
+        Notes = request.Notes,
+    };
+    await consultations.AddAsync(consultation);
 
-        var newStart = request.StartDateTime;
-        var newEnd = request.StartDateTime.AddMinutes(request.DurationMinutes);
-
-        // FR-04: перетин перевіряється лише серед записів зі статусом Scheduled —
-        // скасований запис звільняє час (State Machine Diagram, ЛР №3).
-        var overlaps = consultations.Any(c =>
-            c.Status == ConsultationStatus.Scheduled &&
-            newStart < c.StartDateTime.AddMinutes(c.DurationMinutes) &&
-            c.StartDateTime < newEnd);
-
-        if (overlaps)
-            return Results.Conflict(new ApiError("schedule_conflict", "Час перетинається з іншим активним записом."));
-
-        var consultation = new Consultation
-        {
-            Id = nextConsultationId++,
-            StudentId = request.StudentId,
-            StartDateTime = request.StartDateTime,
-            DurationMinutes = request.DurationMinutes,
-            Status = ConsultationStatus.Scheduled,
-            Topic = request.Topic,
-            Notes = request.Notes,
-        };
-        consultations.Add(consultation);
-        return Results.Created($"/api/consultations/{consultation.Id}", ToConsultationDto(consultation));
-    }
+    return Results.Created($"/api/consultations/{consultation.Id}", ToConsultationDto(consultation));
 });
 
-// UC-05 (Олександр) — позначити заняття проведеним. FR-06, AC-06.
-app.MapPost("/api/consultations/{id:int}/complete", (int id, CompleteConsultationRequest request) =>
+// UC-05 (Олександр): позначити заняття проведеним. FR-06, AC-06.
+app.MapPost("/api/consultations/{id:int}/complete", async (
+    int id, CompleteConsultationRequest request, IConsultationRepository repo) =>
 {
     if (string.IsNullOrWhiteSpace(request.Topic))
         return Results.BadRequest(new ApiError("topic_required", "Вкажіть тему консультації."));
 
-    lock (gate)
-    {
-        var consultation = consultations.FirstOrDefault(c => c.Id == id);
-        if (consultation is null)
-            return Results.NotFound(new ApiError("consultation_not_found", "Запис не знайдено."));
+    var consultation = await repo.GetByIdAsync(id);
+    if (consultation is null)
+        return Results.NotFound(new ApiError("consultation_not_found", "Запис не знайдено."));
 
-        if (consultation.Status != ConsultationStatus.Scheduled)
-            return Results.BadRequest(new ApiError("already_completed", "Запис уже завершено або скасовано."));
+    if (consultation.Status != ConsultationStatus.Scheduled)
+        return Results.BadRequest(new ApiError("already_completed", "Запис уже завершено або скасовано."));
 
-        consultation.Status = ConsultationStatus.Completed;
-        consultation.Topic = request.Topic.Trim();
-        return Results.Ok(ToConsultationDto(consultation));
-    }
+    consultation.Status = ConsultationStatus.Completed;
+    consultation.Topic = request.Topic.Trim();
+    await repo.SaveChangesAsync();
+    return Results.Ok(ToConsultationDto(consultation));
+});
+
+// UC-04 (новий цього спринту): скасувати запис. FR-05, AC-05.
+app.MapPost("/api/consultations/{id:int}/cancel", async (int id, IConsultationRepository repo) =>
+{
+    var consultation = await repo.GetByIdAsync(id);
+    if (consultation is null)
+        return Results.NotFound(new ApiError("consultation_not_found", "Запис не знайдено."));
+
+    if (consultation.Status != ConsultationStatus.Scheduled)
+        return Results.BadRequest(new ApiError("cannot_cancel", "Скасувати можна лише запис у статусі Scheduled."));
+
+    consultation.Status = ConsultationStatus.Cancelled;
+    await repo.SaveChangesAsync();
+    return Results.Ok(ToConsultationDto(consultation));
 });
 
 app.Run();
@@ -119,5 +131,5 @@ static StudentDto ToStudentDto(Student s) => new(s.Id, s.FullName, s.Phone, s.No
 static ConsultationDto ToConsultationDto(Consultation c) =>
     new(c.Id, c.StudentId, c.StartDateTime, c.DurationMinutes, c.Status, c.Topic, c.Notes);
 
-// Потрібно для WebApplicationFactory<Program> у тестовому проєкті.
+// Потрібно, щоб тести могли підняти сервер через WebApplicationFactory<Program>.
 public partial class Program { }

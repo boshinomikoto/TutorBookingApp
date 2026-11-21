@@ -53,3 +53,35 @@ v1.0 не має — його дані можна редагувати в буд
 ## Матриця простежуваності
 
 Повна таблиця — у `traceability.md`.
+
+## Збереження даних (ЛР №5)
+
+У ЛР №4 дані жили лише в пам'яті процесу (`List<Student>`,
+`List<Consultation>` у `Program.cs`) — задокументоване обмеження, що не
+переживало перезапуск сервера. У ЛР №5 доступ до даних винесено за
+інтерфейси `IStudentRepository` та `IConsultationRepository` (Repository
+pattern, `src/TutorBookingApp.Api/Repositories`): обробники запитів у
+`Program.cs` працюють лише через ці контракти, не знаючи, де фактично
+лежать дані.
+
+Реалізація — `EfStudentRepository`/`EfConsultationRepository`
+(`src/TutorBookingApp.Api/Repositories`) — працює через EF Core
+(`TutorBookingDbContext`, `src/TutorBookingApp.Api/Data`) і провайдер
+SQLite. Дані зберігаються у файлі `tutorbooking.db` і лишаються
+доступними після перезапуску сервера — обмеження ЛР №4 знято.
+
+Технічні класи (репозиторії, DbContext) свідомо не додані до Class
+Diagram вище — та діаграма, як і раніше, показує лише предметну
+структуру (Student/Consultation/ConsultationStatus), без шару доступу
+до даних.
+
+### Нова можливість спринту: UC-04 «Скасувати запис» (FR-05, AC-05)
+
+UC-04 був описаний текстово ще в ЛР №3 (`use-cases.md`) і присутній у
+State Machine Diagram (`Scheduled → Cancelled`), але ендпоінта й пункту
+меню клієнта не було аж до цього спринту. Реалізовано
+`POST /api/consultations/{id}/cancel`: переводить запис зі статусом
+Scheduled у Cancelled; спроба скасувати вже завершений або вже скасований
+запис повертає `400 cannot_cancel`; неіснуючий `id` — `404
+consultation_not_found` (той самий код, що й у UC-05, бо обидва беруть
+`id` з URL-шляху). Клієнтський пункт меню — `6`.

@@ -20,6 +20,7 @@ while (true)
     Console.WriteLine("3 - Позначити запис проведеним (UC-05)");
     Console.WriteLine("4 - Список учнів");
     Console.WriteLine("5 - Список записів");
+    Console.WriteLine("6 - Скасувати запис (UC-04)");
     Console.WriteLine("0 - Вийти");
     Console.Write("> ");
 
@@ -33,6 +34,7 @@ while (true)
             case "3": await CompleteConsultationAsync(); break;
             case "4": await ListStudentsAsync(); break;
             case "5": await ListConsultationsAsync(); break;
+            case "6": await CancelConsultationAsync(); break;
             case "0": return;
             default: Console.WriteLine("Не зрозумів, спробуй ще раз."); break;
         }
@@ -97,6 +99,19 @@ async Task CompleteConsultationAsync()
     var topic = Console.ReadLine();
 
     var response = await http.PostAsJsonAsync($"/api/consultations/{id}/complete", new { topic }, json);
+    await PrintResultAsync(response);
+}
+
+async Task CancelConsultationAsync()
+{
+    Console.Write("Id запису: ");
+    if (!int.TryParse(Console.ReadLine(), out var id))
+    {
+        Console.WriteLine("Некоректний Id.");
+        return;
+    }
+
+    var response = await http.PostAsync($"/api/consultations/{id}/cancel", null);
     await PrintResultAsync(response);
 }
 

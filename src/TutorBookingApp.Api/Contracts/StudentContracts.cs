@@ -1,8 +1,8 @@
 namespace TutorBookingApp.Api.Contracts
 {
-    /// <summary>Запит на реєстрацію учня (UC-01). FullName обов'язкове.</summary>
+    //Запит на реєстрацію учня (UC-01) FullName обов'язкове
     public sealed record RegisterStudentRequest(string FullName, string? Phone, string? Notes);
 
-    /// <summary>Учень у відповіді сервера.</summary>
+    //Учень у відповіді сервера
     public sealed record StudentDto(int Id, string FullName, string? Phone, string? Notes);
 }

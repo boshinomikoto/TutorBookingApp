@@ -1,5 +1,5 @@
 namespace TutorBookingApp.Api.Contracts
 {
-    /// <summary>Повідомлення про відмову: код причини та текст для користувача.</summary>
+    //Повідомлення про відмову код причини та текст для користувача
     public sealed record ApiError(string Code, string Message);
 }
