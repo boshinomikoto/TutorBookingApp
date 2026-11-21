@@ -3,8 +3,7 @@ using TutorBookingApp.Api.Models;
 
 namespace TutorBookingApp.Api.Data
 {
-    // EF Core DbContext — єдина точка входу до SQLite.
-    // У DI він Scoped: новий екземпляр на кожен HTTP-запит.
+    // EF Core DbContext єдина точка входу до SQLite.
     public sealed class TutorBookingDbContext : DbContext
     {
         public TutorBookingDbContext(DbContextOptions<TutorBookingDbContext> options) : base(options) { }
@@ -26,10 +25,9 @@ namespace TutorBookingApp.Api.Data
                 e.ToTable("Consultations");
                 e.HasKey(c => c.Id);
 
-                // Статус зберігаємо текстом ("Scheduled" тощо), а не числом — так у базі одразу видно, що там.
                 e.Property(c => c.Status).HasConversion<string>();
 
-                // Один студент — багато консультацій, як на Class Diagram з ЛР №3.
+                // один студент багато консультацій
                 e.HasOne<Student>()
                     .WithMany()
                     .HasForeignKey(c => c.StudentId)

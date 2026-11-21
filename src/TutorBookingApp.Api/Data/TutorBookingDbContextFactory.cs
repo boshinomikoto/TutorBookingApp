@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace TutorBookingApp.Api.Data
 {
-    // Потрібна лише dotnet ef, щоб генерувати міграції — піднімати весь застосунок заради цього зайве,
-    // тож інструмент просто бере готовий DbContext звідси.
+    // потрібна лише dotnet ef, щоб генерувати міграції
+    // інструмент просто бере готовий DbContext отсюдак
     public sealed class TutorBookingDbContextFactory : IDesignTimeDbContextFactory<TutorBookingDbContext>
     {
         public TutorBookingDbContext CreateDbContext(string[] args)

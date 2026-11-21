@@ -15,9 +15,6 @@ using Xunit;
 
 namespace TutorBookingApp.Tests
 {
-    // Кожен тест піднімає свій сервер (WebApplicationFactory), тому дані між тестами не змішуються.
-
-    // Налаштування JSON для тестів — ті самі, що й на сервері (camelCase, enum текстом), щоб відповідь читалась правильно.
     internal static class TestJson
     {
         public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -26,8 +23,6 @@ namespace TutorBookingApp.Tests
         };
     }
 
-    // Замість файлової SQLite з Program.cs підставляємо SQLite "у пам'яті". З'єднання живе,
-    // поки живе factory — закриється вона, зникне і база. Ізоляція тестів та сама, що й у ЛР №4.
     internal sealed class TutorBookingApiFactory : WebApplicationFactory<Program>
     {
         private readonly SqliteConnection _connection = new("DataSource=:memory:");

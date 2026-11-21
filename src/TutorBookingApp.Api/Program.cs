@@ -12,7 +12,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
-// Дані тепер у SQLite через EF Core, а не просто в пам'яті процесу — переживають перезапуск сервера.
+//EF Core
 builder.Services.AddDbContext<TutorBookingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=tutorbooking.db"));
 builder.Services.AddScoped<IStudentRepository, EfStudentRepository>();
@@ -20,7 +20,7 @@ builder.Services.AddScoped<IConsultationRepository, EfConsultationRepository>();
 
 var app = builder.Build();
 
-// Накатує міграції при старті, щоб база завжди була актуальна без ручних команд.
+//  міграції при старті щоб база завжди була актуальна без ручних команд
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TutorBookingDbContext>();
@@ -29,14 +29,14 @@ using (var scope = app.Services.CreateScope())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// Клієнту потрібні списки учнів і записів — показати їх при створенні чи завершенні запису.
+// списки учнів і записів  показуються при створенні чи завершенні запису
 app.MapGet("/api/students", async (IStudentRepository repo) =>
     Results.Ok((await repo.GetAllAsync()).Select(ToStudentDto)));
 
 app.MapGet("/api/consultations", async (IConsultationRepository repo) =>
     Results.Ok((await repo.GetAllAsync()).Select(ToConsultationDto)));
 
-// UC-01 (Максим): зареєструвати учня. FR-01, AC-01.
+// UC-01 (Максим): зареєструвати учня. FR-01, AC-01
 app.MapPost("/api/students", async (RegisterStudentRequest request, IStudentRepository repo) =>
 {
     if (string.IsNullOrWhiteSpace(request.FullName))
