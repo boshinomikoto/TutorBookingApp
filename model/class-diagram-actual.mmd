@@ -23,8 +23,16 @@ classDiagram
         Cancelled
     }
 
+    class Payment {
+        +int Id
+        +int ConsultationId
+        +decimal Amount
+        +DateTime CreatedAt
+    }
+
     Student "1" --> "0..*" Consultation : має записи
     Consultation --> ConsultationStatus : статус
+    Consultation "1" --> "0..1" Payment : нараховує
 
     class RegisterStudentRequest {
         <<contract>>
@@ -44,6 +52,13 @@ classDiagram
         <<contract>>
         +string Topic
     }
+    class PaymentDto {
+        <<contract>>
+        +int Id
+        +int ConsultationId
+        +decimal Amount
+        +DateTime CreatedAt
+    }
     class ApiError {
         <<contract>>
         +string Code
@@ -53,3 +68,5 @@ classDiagram
     RegisterStudentRequest ..> Student : створює
     CreateConsultationRequest ..> Consultation : створює
     CompleteConsultationRequest ..> Consultation : завершує
+    CompleteConsultationRequest ..> Payment : ініціює розрахунок
+    PaymentDto ..> Payment : відображає

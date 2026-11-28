@@ -3,13 +3,14 @@ using TutorBookingApp.Api.Models;
 
 namespace TutorBookingApp.Api.Data
 {
-    // EF Core DbContext єдина точка входу до SQLite.
+    // EF Core DbContext єдина точка входу до SQLite
     public sealed class TutorBookingDbContext : DbContext
     {
         public TutorBookingDbContext(DbContextOptions<TutorBookingDbContext> options) : base(options) { }
 
         public DbSet<Student> Students => Set<Student>();
         public DbSet<Consultation> Consultations => Set<Consultation>();
+        public DbSet<Payment> Payments => Set<Payment>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -31,6 +32,20 @@ namespace TutorBookingApp.Api.Data
                 e.HasOne<Student>()
                     .WithMany()
                     .HasForeignKey(c => c.StudentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Payment>(e =>
+            {
+                e.ToTable("Payments");
+                e.HasKey(p => p.Id);
+
+                // один запис одна оплата захищає від подвійного нарахування
+                e.HasIndex(p => p.ConsultationId).IsUnique();
+
+                e.HasOne<Consultation>()
+                    .WithMany()
+                    .HasForeignKey(p => p.ConsultationId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
         }

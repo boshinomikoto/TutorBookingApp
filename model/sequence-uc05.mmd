@@ -14,6 +14,8 @@ sequenceDiagram
         С-->>К: 400 already_completed
     else успіх
         С->>С: Status = Completed, Topic = запит.Topic
-        С-->>К: 200 OK + ConsultationDto
+        С->>С: Amount = PaymentRule.CalculateAmount(DurationMinutes, ставка)
+        С->>С: SaveChangesAsync() — Consultation і Payment одним атомарним збереженням
+        С-->>К: 200 OK + ConsultationDto + PaymentDto
     end
     К-->>Р: показати результат

@@ -99,7 +99,15 @@ async Task CompleteConsultationAsync()
     var topic = Console.ReadLine();
 
     var response = await http.PostAsJsonAsync($"/api/consultations/{id}/complete", new { topic }, json);
-    await PrintResultAsync(response);
+    var body = await PrintResultAsync(response);
+
+    // Окремим рядком показуємо нараховану оплату щоб вона не губилась у сирому JSON
+    if (response.IsSuccessStatusCode)
+    {
+        var parsed = JsonSerializer.Deserialize<JsonElement>(body, json);
+        if (parsed.TryGetProperty("payment", out var payment) && payment.TryGetProperty("amount", out var amount))
+            Console.WriteLine($"Нараховано оплату: {amount} грн");
+    }
 }
 
 async Task CancelConsultationAsync()
@@ -127,11 +135,12 @@ async Task ListConsultationsAsync()
     await PrintResultAsync(response);
 }
 
-static async Task PrintResultAsync(HttpResponseMessage response)
+static async Task<string> PrintResultAsync(HttpResponseMessage response)
 {
     var body = await response.Content.ReadAsStringAsync();
     if (response.IsSuccessStatusCode)
         Console.WriteLine($"OK ({(int)response.StatusCode}): {body}");
     else
         Console.WriteLine($"Відмова ({(int)response.StatusCode}): {body}");
+    return body;
 }

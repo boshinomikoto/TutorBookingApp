@@ -14,6 +14,7 @@
 | FR-06 Позначити проведеним | UC-05 | AC-06 | Use Case Diagram; Activity UC-05; State Machine Diagram |
 | FR-07 Переглянути історію занять | UC-06 | AC-07 | Use Case Diagram |
 | FR-08 Переглянути розклад | UC-07 | AC-08 | Use Case Diagram |
+| FR-09 Нарахувати оплату при завершенні | UC-05 | AC-09 | `PaymentRule`; `Payment` в Class Diagram (actual); Sequence Diagram UC-05 |
 | NFR-01 Один користувач, без мережі | — | AC NFR-01 | Архітектурне рішення (ЛР №1–2, SQLite локально) |
 | NFR-02 Відгук ≤300 мс | — | AC NFR-02 | План перевірки — ЛР №4 |
 | NFR-03 Необмежена історія | — | AC NFR-03 | Бізнес-правило в `ConsultationService` (ЛР №1–2) |

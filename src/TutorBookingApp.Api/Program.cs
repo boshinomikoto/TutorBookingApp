@@ -4,6 +4,7 @@ using TutorBookingApp.Api.Contracts;
 using TutorBookingApp.Api.Data;
 using TutorBookingApp.Api.Models;
 using TutorBookingApp.Api.Repositories;
+using TutorBookingApp.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -17,6 +18,7 @@ builder.Services.AddDbContext<TutorBookingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=tutorbooking.db"));
 builder.Services.AddScoped<IStudentRepository, EfStudentRepository>();
 builder.Services.AddScoped<IConsultationRepository, EfConsultationRepository>();
+builder.Services.AddScoped<ICompletionService, CompletionService>();
 
 var app = builder.Build();
 
@@ -90,24 +92,19 @@ app.MapPost("/api/consultations", async (
     return Results.Created($"/api/consultations/{consultation.Id}", ToConsultationDto(consultation));
 });
 
-// UC-05 (Олександр): позначити заняття проведеним. FR-06, AC-06.
+// UC-05 (Олександр, Вадим): позначити заняття проведеним і нарахувати оплату. FR-06, FR-09, AC-06, AC-09.
 app.MapPost("/api/consultations/{id:int}/complete", async (
-    int id, CompleteConsultationRequest request, IConsultationRepository repo) =>
+    int id, CompleteConsultationRequest request, ICompletionService completion) =>
 {
-    if (string.IsNullOrWhiteSpace(request.Topic))
-        return Results.BadRequest(new ApiError("topic_required", "Вкажіть тему консультації."));
+    var result = await completion.CompleteAsync(id, request.Topic);
 
-    var consultation = await repo.GetByIdAsync(id);
-    if (consultation is null)
-        return Results.NotFound(new ApiError("consultation_not_found", "Запис не знайдено."));
-
-    if (consultation.Status != ConsultationStatus.Scheduled)
-        return Results.BadRequest(new ApiError("already_completed", "Запис уже завершено або скасовано."));
-
-    consultation.Status = ConsultationStatus.Completed;
-    consultation.Topic = request.Topic.Trim();
-    await repo.SaveChangesAsync();
-    return Results.Ok(ToConsultationDto(consultation));
+    return result.Outcome switch
+    {
+        CompletionOutcome.InvalidTopic => Results.BadRequest(new ApiError("topic_required", "Вкажіть тему консультації.")),
+        CompletionOutcome.NotFound => Results.NotFound(new ApiError("consultation_not_found", "Запис не знайдено.")),
+        CompletionOutcome.NotScheduled => Results.BadRequest(new ApiError("already_completed", "Запис уже завершено або скасовано.")),
+        _ => Results.Ok(new CompleteConsultationResponse(result.Consultation!, result.Payment!)),
+    };
 });
 
 // UC-04 (новий цього спринту): скасувати запис. FR-05, AC-05.
@@ -131,5 +128,4 @@ static StudentDto ToStudentDto(Student s) => new(s.Id, s.FullName, s.Phone, s.No
 static ConsultationDto ToConsultationDto(Consultation c) =>
     new(c.Id, c.StudentId, c.StartDateTime, c.DurationMinutes, c.Status, c.Topic, c.Notes);
 
-// Потрібно, щоб тести могли підняти сервер через WebApplicationFactory<Program>.
 public partial class Program { }

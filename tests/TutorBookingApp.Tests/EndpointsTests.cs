@@ -127,7 +127,7 @@ namespace TutorBookingApp.Tests
         }
     }
 
-    // UC-05 (Олександр): позначення заняття проведеним. FR-06, AC-06.
+    // UC-05 (Олександр, Вадим): позначення заняття проведеним і нарахування оплати. FR-06, FR-09, AC-06, AC-09.
     public class CompleteConsultationTests
     {
         [Fact]
@@ -142,9 +142,44 @@ namespace TutorBookingApp.Tests
                 new CompleteConsultationRequest("Похідні та інтеграли"));
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var consultation = await response.Content.ReadFromJsonAsync<ConsultationDto>(TestJson.Options);
-            Assert.Equal(ConsultationStatus.Completed, consultation!.Status);
-            Assert.Equal("Похідні та інтеграли", consultation.Topic);
+            var result = await response.Content.ReadFromJsonAsync<CompleteConsultationResponse>(TestJson.Options);
+            Assert.Equal(ConsultationStatus.Completed, result!.Consultation.Status);
+            Assert.Equal("Похідні та інтеграли", result.Consultation.Topic);
+
+            // FR-09: 45 хв консультації при ставці 300/год через PaymentRule дають 225.
+            Assert.Equal(225m, result.Payment.Amount);
+            Assert.Equal(consultationId, result.Payment.ConsultationId);
+        }
+
+        [Fact]
+        public async Task RollsBackStatusChange_WhenPaymentInsertConflicts()
+        {
+            using var factory = new TutorBookingApiFactory();
+            using var client = factory.CreateClient();
+            var consultationId = await CreateScheduledConsultationAsync(client);
+
+            using (var conflictScope = factory.Services.CreateScope())
+            {
+                var db = conflictScope.ServiceProvider.GetRequiredService<TutorBookingDbContext>();
+                db.Payments.Add(new Payment
+                {
+                    ConsultationId = consultationId,
+                    Amount = 1m,
+                    CreatedAt = DateTime.UtcNow,
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/consultations/{consultationId}/complete",
+                new CompleteConsultationRequest("Похідні та інтеграли"));
+
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+            using var verifyScope = factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<TutorBookingDbContext>();
+            var consultation = await verifyDb.Consultations.FindAsync(consultationId);
+            Assert.Equal(ConsultationStatus.Scheduled, consultation!.Status);
         }
 
         [Fact]
