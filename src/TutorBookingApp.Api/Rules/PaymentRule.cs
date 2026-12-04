@@ -7,7 +7,6 @@ namespace TutorBookingApp.Api.Rules
     // Чиста функція
     public static class PaymentRule
     {
-—
         // захист викладача від занять на 5-10 хвилин
         public const int MinimumBillableMinutes = 30;
 
