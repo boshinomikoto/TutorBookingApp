@@ -22,6 +22,20 @@ builder.Services.AddScoped<ICompletionService, CompletionService>();
 
 var app = builder.Build();
 
+// ЛР8: без цього будь-яка непередбачена помилка (наприклад, порушення
+// унікального індексу Payments.ConsultationId при повторній оплаті) повертає
+// клієнту голий 500 без тіла — на відміну від усіх інших відмов, які завжди
+// віддають ApiError. Цей обробник вирівнює формат для будь-якого збою.
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await context.Response.WriteAsJsonAsync(new ApiError("internal_error", "Сталася неочікувана помилка на сервері."));
+    });
+});
+
 //  міграції при старті щоб база завжди була актуальна без ручних команд
 using (var scope = app.Services.CreateScope())
 {
