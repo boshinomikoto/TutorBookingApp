@@ -107,7 +107,7 @@ app.MapPost("/api/consultations/{id:int}/complete", async (
     };
 });
 
-// UC-04 (новий цього спринту): скасувати запис. FR-05, AC-05.
+// UC-04: скасувати запис. FR-05, AC-05.
 app.MapPost("/api/consultations/{id:int}/cancel", async (int id, IConsultationRepository repo) =>
 {
     var consultation = await repo.GetByIdAsync(id);

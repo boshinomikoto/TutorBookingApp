@@ -70,3 +70,38 @@ classDiagram
     CompleteConsultationRequest ..> Consultation : завершує
     CompleteConsultationRequest ..> Payment : ініціює розрахунок
     PaymentDto ..> Payment : відображає
+
+    %% --- Клієнт (ЛР №7): рефакторинг Facade + нова можливість FR-07 ---
+    class Program {
+        <<client>>
+        +Main() void
+    }
+    class ApiClient {
+        <<facade>>
+        -HttpClient _http
+        -JsonSerializerOptions _json
+        +RegisterStudentAsync(fullName, phone) Task~HttpResponseMessage~
+        +CreateConsultationAsync(studentId, startDateTime, durationMinutes) Task~HttpResponseMessage~
+        +CompleteConsultationAsync(id, topic) Task~HttpResponseMessage~
+        +CancelConsultationAsync(id) Task~HttpResponseMessage~
+        +GetStudentsAsync() Task~HttpResponseMessage~
+        +GetConsultationsAsync() Task~HttpResponseMessage~
+    }
+    class ConsultationSummary {
+        <<client>>
+        +int Id
+        +int StudentId
+        +DateTime StartDateTime
+        +int DurationMinutes
+        +string Status
+        +string? Topic
+    }
+    class ConsultationHistory {
+        <<pure function>>
+        +ForStudent(all, studentId, statusFilter)$ IReadOnlyList~ConsultationSummary~
+    }
+
+    Program ..> ApiClient : викликає операції
+    ApiClient ..> HttpClient : ховає побудову запитів
+    Program ..> ConsultationHistory : FR-07 (пункт меню 7)
+    ConsultationHistory ..> ConsultationSummary : фільтрує/сортує
