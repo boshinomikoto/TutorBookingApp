@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TutorBookingApp.Api\TutorBookingApp.Api.csproj" />
+    <!-- ЛР7: потрібно для тестування ApiClient/ConsultationHistory з клієнтського проєкту -->
+    <ProjectReference Include="..\..\src\TutorBookingApp.Client\TutorBookingApp.Client.csproj" />
   </ItemGroup>
 
 </Project>
