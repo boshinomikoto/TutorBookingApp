@@ -11,8 +11,8 @@ var json = new JsonSerializerOptions
     Converters = { new JsonStringEnumConverter() },
 };
 
-// ЛР7 (Фасад): http і json і далі тут потрібні — ApiClient сам ними
-// користується всередині, Program.cs просто передає їх один раз.
+// ЛР7 http і json і далі тут потрібні ApiClient сам ними
+// користується всередині, Program.cs просто передає їх один раз
 var apiClient = new ApiClient(http, json);
 
 Console.WriteLine($"TutorBookingApp — консольний клієнт. Сервер: {baseUrl}");
@@ -59,8 +59,6 @@ async Task RegisterStudentAsync()
     Console.Write("Телефон (можна пропустити): ");
     var phone = Console.ReadLine();
 
-    // ЛР7 рефакторинг (Фасад): раніше тут напряму викликали http.PostAsJsonAsync —
-    // деталь побудови запиту тепер ховає ApiClient.
     // var response = await http.PostAsJsonAsync("/api/students", new { fullName, phone }, json);
     var response = await apiClient.RegisterStudentAsync(fullName, phone);
     await PrintResultAsync(response);
@@ -89,7 +87,6 @@ async Task CreateConsultationAsync()
         return;
     }
 
-    // ЛР7 рефакторинг (Фасад): було так само напряму через http.PostAsJsonAsync —
     // var response = await http.PostAsJsonAsync(
     //     "/api/consultations",
     //     new { studentId, startDateTime = start, durationMinutes = duration, topic = (string?)null, notes = (string?)null },
@@ -110,7 +107,6 @@ async Task CompleteConsultationAsync()
     Console.Write("Тема консультації: ");
     var topic = Console.ReadLine();
 
-    // ЛР7 рефакторинг (Фасад): було
     // var response = await http.PostAsJsonAsync($"/api/consultations/{id}/complete", new { topic }, json);
     var response = await apiClient.CompleteConsultationAsync(id, topic);
     var body = await PrintResultAsync(response);
@@ -133,7 +129,6 @@ async Task CancelConsultationAsync()
         return;
     }
 
-    // ЛР7 рефакторинг (Фасад): було
     // var response = await http.PostAsync($"/api/consultations/{id}/cancel", null);
     var response = await apiClient.CancelConsultationAsync(id);
     await PrintResultAsync(response);
@@ -141,23 +136,20 @@ async Task CancelConsultationAsync()
 
 async Task ListStudentsAsync()
 {
-    // ЛР7 рефакторинг (Фасад): було var response = await http.GetAsync("/api/students");
+    // було var response = await http.GetAsync("/api/students");
     var response = await apiClient.GetStudentsAsync();
     await PrintResultAsync(response);
 }
 
 async Task ListConsultationsAsync()
 {
-    // ЛР7 рефакторинг (Фасад): було var response = await http.GetAsync("/api/consultations");
+    //var response = await http.GetAsync("/api/consultations");
     var response = await apiClient.GetConsultationsAsync();
     await PrintResultAsync(response);
 }
 
-// ЛР7, нова операція (FR-07, UC-06): історія занять одного учня,
-// хронологічно, з необов'язковим фільтром за статусом. Побудована на тій
-// самій ApiClient — нового ендпоінта на сервері не знадобилось, бо
-// /api/consultations і так віддає всі записи, а решту робить
-// ConsultationHistory.ForStudent (чиста функція, перевірена тестами окремо).
+// ЛР7, нова операція (FR-07, UC-06): історія занять одного учня
+
 async Task ShowStudentHistoryAsync()
 {
     Console.Write("Id учня: ");

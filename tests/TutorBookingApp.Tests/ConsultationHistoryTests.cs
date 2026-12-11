@@ -4,7 +4,6 @@ using Xunit;
 namespace TutorBookingApp.Tests
 {
     // FR-07 / AC-07: список хронологічний і фільтр за статусом звужує його
-    // коректно. Чиста функція — тестується без HTTP і без бази.
     public class ConsultationHistoryTests
     {
         private static ConsultationSummary Make(int id, int studentId, DateTime start, string status) =>

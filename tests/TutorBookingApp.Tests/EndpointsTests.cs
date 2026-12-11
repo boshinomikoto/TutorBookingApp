@@ -176,7 +176,7 @@ namespace TutorBookingApp.Tests
 
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
 
-            // ЛР8: навіть неочікувана помилка повинна повертати ApiError, як і решта відмов.
+            // ЛР8 неочікувана помилка повинна повертати ApiError, як і решта відмов
             var error = await response.Content.ReadFromJsonAsync<ApiError>();
             Assert.NotNull(error);
             Assert.Equal("internal_error", error!.Code);

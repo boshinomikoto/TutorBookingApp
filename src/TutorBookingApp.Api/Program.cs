@@ -37,10 +37,10 @@ app.UseExceptionHandler(errorApp =>
 });
 
 //  міграції при старті щоб база завжди була актуальна без ручних команд
-using (var scope = app.Services.CreateScope())
+await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TutorBookingDbContext>();
-    db.Database.Migrate();
+    await db.Database.MigrateAsync();
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));

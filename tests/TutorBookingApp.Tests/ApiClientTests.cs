@@ -5,10 +5,7 @@ using Xunit;
 
 namespace TutorBookingApp.Tests
 {
-    // Характеризаційні тести (ЛР №7, п. 7.3.4): фіксують, який саме HTTP-запит
-    // шле кожна операція ApiClient — та сама поведінка, що й до рефакторингу
-    // (коли ці рядки писались напряму в Program.cs), тепер просто перевірена
-    // автоматично.
+
     public class ApiClientTests
     {
         private static (ApiClient Client, FakeHttpHandler Handler) CreateClient(string responseBody = "{}")
@@ -28,9 +25,7 @@ namespace TutorBookingApp.Tests
 
             Assert.Equal(HttpMethod.Post, handler.RequestMethod);
             Assert.Equal("/api/students", handler.RequestUri!.AbsolutePath);
-            // ЛР7, виправлення: JsonSerializer за замовчуванням екранує кирилицю як
-            // \uXXXX, тому пошук підрядка "Іван Петренко" у сирому тілі не знаходив
-            // його — порівнюємо розпарсоване значення, а не текстовий підрядок.
+
             var sentFullName = JsonDocument.Parse(handler.RequestBody!).RootElement.GetProperty("fullName").GetString();
             Assert.Equal("Іван Петренко", sentFullName);
         }
@@ -67,7 +62,7 @@ namespace TutorBookingApp.Tests
 
             Assert.Equal(HttpMethod.Post, handler.RequestMethod);
             Assert.Equal("/api/consultations/7/complete", handler.RequestUri!.AbsolutePath);
-            // ЛР7, виправлення: та сама причина — порівнюємо розпарсоване значення.
+
             var sentTopic = JsonDocument.Parse(handler.RequestBody!).RootElement.GetProperty("topic").GetString();
             Assert.Equal("Похідні", sentTopic);
         }
