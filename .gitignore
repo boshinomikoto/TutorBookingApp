@@ -9,3 +9,7 @@ obj/
 *.db-wal
 TestResults/
 .sonarqube/
+
+# ЛР №10: артефакти публікації та архів випуску — не йдуть у git
+publish/
+*.zip
