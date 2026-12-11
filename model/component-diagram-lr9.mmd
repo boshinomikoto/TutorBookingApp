@@ -1,0 +1,21 @@
+classDiagram
+    class ClientApp["TutorBookingApp.Client"] {
+        <<component>>
+    }
+    class ApiHost["TutorBookingApp.Api"] {
+        <<component>>
+    }
+    class ConsultationRepo["EfConsultationRepository"] {
+        <<component>>
+    }
+    class DbContext["TutorBookingDbContext"] {
+        <<component>>
+    }
+    class Database["SQLite (tutorbooking.db)"] {
+        <<datastore>>
+    }
+
+    ClientApp ..> ApiHost : потребує HTTP GET /api/consultations
+    ApiHost ..> ConsultationRepo : потребує IConsultationRepository.GetAllAsync()
+    ConsultationRepo ..> DbContext : потребує Consultations (DbSet)
+    DbContext ..> Database : потребує SQL SELECT

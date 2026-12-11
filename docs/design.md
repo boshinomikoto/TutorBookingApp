@@ -175,3 +175,11 @@ Repository pattern.
 чиста. У меню клієнта додано пункт `7`.
 
 Оновлена структура клієнта — `model/class-diagram-actual.mmd`.
+
+**Діаграма компонентів — операція GET /api/consultations (ЛР №9).**
+Для нефункціональної перевірки швидкодії (вимірювання часу відповіді
+через Apache JMeter) побудовано діаграму компонентів шляху виконання цієї
+операції: клієнт надсилає HTTP GET, його обробляє `TutorBookingApp.Api`,
+яка звертається до `EfConsultationRepository`, той — до
+`TutorBookingDbContext`, а той — безпосередньо до SQLite. Діаграма —
+`model/component-diagram-lr9.mmd`.
