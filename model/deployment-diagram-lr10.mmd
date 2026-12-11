@@ -1,0 +1,26 @@
+classDiagram
+    class Computer["Комп'ютер (Windows)"] {
+        <<device>>
+    }
+    class ClientProcess["Клієнтський процес"] {
+        <<executionEnvironment>>
+    }
+    class ServerProcess["Серверний процес"] {
+        <<executionEnvironment>>
+    }
+    class ClientApp["TutorBookingApp.Client.exe"] {
+        <<artifact>>
+    }
+    class ServerApp["TutorBookingApp.Api.exe"] {
+        <<artifact>>
+    }
+    class Database["tutorbooking.db (SQLite)"] {
+        <<artifact>>
+    }
+
+    Computer *-- ClientProcess : розміщено на
+    Computer *-- ServerProcess : розміщено на
+    ClientProcess *-- ClientApp : артефакт
+    ServerProcess *-- ServerApp : артефакт
+    ServerProcess *-- Database : артефакт
+    ClientProcess ..> ServerProcess : HTTP localhost port 5080
